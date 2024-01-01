@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# Environment
+.env
+!.env.example
+
+# ML model weights (large binary files — store in object storage)
+*.pt
+*.pth
+*.onnx
+*.json.gz
+ml-service/models/
+
+# Build artifacts
+dist/
+build/
+*.log
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+*.swp
