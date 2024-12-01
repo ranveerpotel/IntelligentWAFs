@@ -1,0 +1,152 @@
+version: "3.9"
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
+x-common-env: &common-env
+  REDIS_URL: redis://redis:6379
+  LOG_LEVEL: info
+
+services:
+  # ── Redis ────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass ${REDIS_PASSWORD:-changeme} --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-changeme}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - waap-internal
+
+  # ── ML Service ───────────────────────────────────────────────────────────
+  ml-service:
+    build:
+      context: ./ml-service
+      dockerfile: Dockerfile
+    environment:
+      <<: *common-env
+      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme}@redis:6379
+      MODEL_DIR: /models
+      SHAP_ENABLED: "true"
+      RULE_BASED_FALLBACK: "true"
+      PORT: "8000"
+    volumes:
+      - ml_models:/models
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - waap-internal
+
+  # ── Threat Intelligence Service ──────────────────────────────────────────
+  threat-intel:
+    build:
+      context: ./threat-intel
+      dockerfile: Dockerfile
+    environment:
+      <<: *common-env
+      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme}@redis:6379
+      NVD_API_KEY: ${NVD_API_KEY:-}
+      TAXII_SERVER_URL: ${TAXII_SERVER_URL:-}
+      TAXII_USERNAME: ${TAXII_USERNAME:-}
+      TAXII_PASSWORD: ${TAXII_PASSWORD:-}
+      CVE_SEVERITY_MIN: "7.0"
+      RULE_SERVICE_URL: http://proxy:8080
+      PORT: "8001"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - waap-internal
+
+  # ── Diagnostics Service ──────────────────────────────────────────────────
+  diagnostics:
+    build:
+      context: ./diagnostics
+      dockerfile: Dockerfile
+    environment:
+      <<: *common-env
+      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme}@redis:6379
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-changeme-admin-key}
+      PORT: "8002"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - waap-internal
+
+  # ── WAF Proxy (public-facing) ────────────────────────────────────────────
+  proxy:
+    build:
+      context: ./proxy
+      dockerfile: Dockerfile
+    environment:
+      <<: *common-env
+      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme}@redis:6379
+      BACKEND_URL: ${BACKEND_URL:-http://backend:3000}
+      ML_SERVICE_URL: http://ml-service:8000
+      THREAT_INTEL_URL: http://threat-intel:8001
+      DIAGNOSTICS_URL: http://diagnostics:8002
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-changeme-admin-key}
+      BLOCK_THRESHOLD: "0.80"
+      CHALLENGE_THRESHOLD: "0.60"
+      ML_THRESHOLD: "0.30"
+      RATE_LIMIT_RPM: "600"
+      REPLAY_WINDOW_SECS: "300"
+      OPENAPI_VALIDATION_ENABLED: "true"
+      OPENAPI_SPECS_DIR: /etc/waap/openapi
+      PORT: "8080"
+      NODE_ENV: production
+    volumes:
+      - openapi_specs:/etc/waap/openapi:ro
+    ports:
+      - "${PROXY_PORT:-8080}:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+      ml-service:
+        condition: service_healthy
+      threat-intel:
+        condition: service_healthy
+      diagnostics:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - waap-internal
+      - waap-public
+
+  # ── Backend (placeholder — replace with your actual application) ──────────
+  backend:
+    image: node:20-alpine
+    command: sh -c "node -e \"require('http').createServer((req,res)=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({message:'backend ok',path:req.url}));}).listen(3000,()=>console.log('backend on 3000'))\""
+    networks:
+      - waap-internal
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  ml_models:
+  openapi_specs:
+
+networks:
+  waap-internal:
+    driver: bridge
+    internal: true
+  waap-public:
+    driver: bridge
