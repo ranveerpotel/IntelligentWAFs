@@ -7,6 +7,6 @@ requests==2.32.2
 taxii2-client==2.3.0
 stix2==3.0.1
 apscheduler==3.10.4
-prometheus-fastapi-instrumentator==7.0.0
+prometheus-fastapi-instrumentator==7.1.0
 structlog==24.1.0
 python-dotenv==1.0.1
