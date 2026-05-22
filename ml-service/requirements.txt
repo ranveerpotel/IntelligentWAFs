@@ -4,7 +4,7 @@ pydantic==2.7.1
 pydantic-settings==2.2.1
 redis==5.0.4
 torch==2.3.0
-transformers==4.40.2
+transformers==5.9.0
 xgboost==2.0.3
 scikit-learn==1.4.2
 numpy==1.26.4
