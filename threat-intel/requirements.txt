@@ -9,4 +9,4 @@ stix2==3.0.1
 apscheduler==3.10.4
 prometheus-fastapi-instrumentator==7.0.0
 structlog==24.1.0
-python-dotenv==1.0.1
+python-dotenv==1.2.2
