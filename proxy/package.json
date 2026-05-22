@@ -15,7 +15,7 @@
     "http-proxy-middleware": "^3.0.0",
     "ioredis": "^5.3.2",
     "jsonwebtoken": "^9.0.2",
-    "openapi-backend": "^5.10.6",
+    "openapi-backend": "^5.17.0",
     "prom-client": "^15.1.2",
     "uuid": "^9.0.1",
     "winston": "^3.12.0",
